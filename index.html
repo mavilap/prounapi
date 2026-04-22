@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRUD Cargos</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📋 Gestión de Cargos</h1>
+            <p>CRUD completo con Oracle APEX REST API</p>
+        </div>
+
+        <div class="grid">
+            <!-- Panel Izquierdo: Formulario -->
+            <div class="card">
+                <h2 id="form-title">➕ Nuevo Cargo</h2>
+                
+                <div class="form-group">
+                    <label>ID del Cargo</label>
+                    <input type="number" id="id" placeholder="Ej: 7, 8, 9...">
+                </div>
+                
+                <div class="form-group">
+                    <label>Nombre</label>
+                    <input type="text" id="nombre" placeholder="Nombre del cargo">
+                </div>
+                
+                <div class="form-group">
+                    <label>Fecha (MM/DD/YYYY)</label>
+                    <input type="text" id="fecha" placeholder="Ej: 12/25/2024">
+                </div>
+                
+                <button id="btn-guardar" class="success" onclick="guardar()">💾 Guardar</button>
+                <button id="btn-cancelar" class="small" onclick="cancelarEdicion()" style="display:none; margin-top:10px;">✖️ Cancelar</button>
+                
+                <div id="mensaje" class="mensaje"></div>
+            </div>
+
+            <!-- Panel Derecho: Lista -->
+            <div class="card">
+                <h2>📋 Lista de Cargos</h2>
+                <button onclick="cargarLista()" style="margin-bottom:15px;">🔄 Actualizar</button>
+                
+                <div id="loading" class="loading">⏳ Cargando...</div>
+                <div class="table-container">
+                    <table id="tabla">
+                        <thead>
+                            <tr><th>ID</th><th>Nombre</th><th>Fecha</th><th>Acciones</th></tr>
+                        </thead>
+                        <tbody id="lista-cargos"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = 'https://oracleapex.com/ords/abd2021/cargos/all/';
+        let editando = false;
+        let editId = null;
+
+        // Formatear fecha ISO a MM/DD/YYYY
+        function formatearFecha(fechaISO) {
+            if (!fechaISO) return '';
+            const fecha = new Date(fechaISO);
+            const mes = (fecha.getMonth() + 1).toString().padStart(2, '0');
+            const dia = fecha.getDate().toString().padStart(2, '0');
+            return `${mes}/${dia}/${fecha.getFullYear()}`;
+        }
+
+        // Convertir MM/DD/YYYY a ISO completo
+        function convertirFecha(fechaStr) {
+            const partes = fechaStr.split('/');
+            if (partes.length !== 3) throw new Error('Use MM/DD/YYYY');
+            return `${partes[2]}-${partes[0].padStart(2,'0')}-${partes[1].padStart(2,'0')}T00:00:00Z`;
+        }
+
+        // Mostrar mensaje
+        function mostrarMensaje(texto, tipo) {
+            const msg = document.getElementById('mensaje');
+            msg.innerHTML = texto;
+            msg.className = `mensaje ${tipo}`;
+            setTimeout(() => msg.className = 'mensaje', 3000);
+        }
+
+        // Cargar lista
+        async function cargarLista() {
+            const loading = document.getElementById('loading');
+            const tbody = document.getElementById('lista-cargos');
+            
+            loading.classList.add('activo');
+            
+            try {
+                const response = await fetch(API);
+                const data = await response.json();
+                
+                tbody.innerHTML = '';
+                data.items.forEach(cargo => {
+                    const row = tbody.insertRow();
+                    row.insertCell(0).textContent = cargo.id_cargo;
+                    row.insertCell(1).textContent = cargo.nombre;
+                    row.insertCell(2).textContent = formatearFecha(cargo.fecha);
+                    
+                    const acciones = row.insertCell(3);
+                    acciones.className = 'btn-group';
+                    acciones.innerHTML = `
+                        <button class="btn-icon warning" onclick='editar(${JSON.stringify(cargo)})'>✏️</button>
+                        <button class="btn-icon danger" onclick="eliminar(${cargo.id_cargo})">🗑️</button>
+                    `;
+                });
+            } catch (error) {
+                mostrarMensaje('Error al cargar: ' + error.message, 'error');
+            } finally {
+                loading.classList.remove('activo');
+            }
+        }
+
+        // Guardar (Insertar o Actualizar)
+        async function guardar() {
+            const id = document.getElementById('id').value.trim();
+            const nombre = document.getElementById('nombre').value.trim();
+            const fechaStr = document.getElementById('fecha').value.trim();
+            
+            if (!nombre) {
+                mostrarMensaje('El nombre es obligatorio', 'error');
+                return;
+            }
+            
+            try {
+                let fechaISO = new Date().toISOString();
+                if (fechaStr) fechaISO = convertirFecha(fechaStr);
+                
+                if (editando) {
+                    // Actualizar
+                    const cargo = { id_cargo: parseInt(editId), nombre, fecha: fechaISO };
+                    const response = await fetch(`${API}${editId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(cargo)
+                    });
+                    
+                    if (response.ok) {
+                        mostrarMensaje('✅ Cargo actualizado', 'exito');
+                        cancelarEdicion();
+                        cargarLista();
+                    } else {
+                        mostrarMensaje('Error al actualizar', 'error');
+                    }
+                } else {
+                    // Insertar
+                    if (!id || isNaN(id)) {
+                        mostrarMensaje('ID es obligatorio y debe ser número', 'error');
+                        return;
+                    }
+                    
+                    const cargo = { id_cargo: parseInt(id), nombre, fecha: fechaISO };
+                    const response = await fetch(API, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(cargo)
+                    });
+                    
+                    if (response.status === 201 || response.ok) {
+                        mostrarMensaje('✅ Cargo insertado', 'exito');
+                        limpiarFormulario();
+                        cargarLista();
+                    } else {
+                        mostrarMensaje('Error al insertar', 'error');
+                    }
+                }
+            } catch (error) {
+                mostrarMensaje('Error: ' + error.message, 'error');
+            }
+        }
+
+        // Editar
+        function editar(cargo) {
+            editando = true;
+            editId = cargo.id_cargo;
+            
+            document.getElementById('id').value = cargo.id_cargo;
+            document.getElementById('id').disabled = true;
+            document.getElementById('nombre').value = cargo.nombre;
+            document.getElementById('fecha').value = formatearFecha(cargo.fecha);
+            document.getElementById('form-title').innerHTML = '✏️ Editar Cargo';
+            document.getElementById('btn-guardar').innerHTML = '✏️ Actualizar';
+            document.getElementById('btn-cancelar').style.display = 'block';
+        }
+
+        // Eliminar
+        async function eliminar(id) {
+            if (!confirm(`¿Eliminar permanentemente el cargo ID ${id}?`)) return;
+            
+            try {
+                const response = await fetch(`${API}${id}`, { method: 'DELETE' });
+                
+                if (response.ok) {
+                    mostrarMensaje('✅ Cargo eliminado', 'exito');
+                    cargarLista();
+                    if (editando && editId == id) cancelarEdicion();
+                } else {
+                    mostrarMensaje('Error al eliminar', 'error');
+                }
+            } catch (error) {
+                mostrarMensaje('Error: ' + error.message, 'error');
+            }
+        }
+
+        // Cancelar edición
+        function cancelarEdicion() {
+            editando = false;
+            editId = null;
+            limpiarFormulario();
+            document.getElementById('form-title').innerHTML = '➕ Nuevo Cargo';
+            document.getElementById('btn-guardar').innerHTML = '💾 Guardar';
+            document.getElementById('btn-cancelar').style.display = 'none';
+        }
+
+        // Limpiar formulario
+        function limpiarFormulario() {
+            document.getElementById('id').value = '';
+            document.getElementById('id').disabled = false;
+            document.getElementById('nombre').value = '';
+            document.getElementById('fecha').value = '';
+        }
+
+        // Inicializar
+        cargarLista();
+    </script>
+</body>
+</html>

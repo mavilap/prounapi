@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consultar Cargo por ID</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            border-bottom: 2px solid #2196F3;
+            padding-bottom: 10px;
+        }
+        .busqueda {
+            background-color: #e3f2fd;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        input {
+            padding: 10px;
+            font-size: 16px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 150px;
+            margin-right: 10px;
+        }
+        button {
+            background-color: #2196F3;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #0b7dda;
+        }
+        .cargo-info {
+            background-color: #f9f9f9;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+        .campo {
+            margin: 15px 0;
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        .campo-label {
+            font-weight: bold;
+            color: #555;
+            display: inline-block;
+            width: 100px;
+        }
+        .campo-valor {
+            color: #333;
+            font-size: 16px;
+        }
+        .error {
+            color: red;
+            padding: 10px;
+            background-color: #ffeeee;
+            border: 1px solid red;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+        .no-encontrado {
+            color: orange;
+            padding: 10px;
+            background-color: #fff3e0;
+            border: 1px solid orange;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .ejemplos {
+            margin-top: 15px;
+            font-size: 12px;
+            color: #666;
+        }
+        .ejemplo-link {
+            color: #2196F3;
+            cursor: pointer;
+            text-decoration: underline;
+            margin: 0 5px;
+        }
+        .ejemplo-link:hover {
+            color: #0b7dda;
+        }
+        pre {
+            background-color: #f4f4f4;
+            padding: 10px;
+            overflow-x: auto;
+            font-size: 12px;
+            border-radius: 4px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Consultar Cargo por ID</h1>
+        
+        <div class="busqueda">
+            <label for="id_cargo"><strong>ID del Cargo:</strong></label>
+            <input type="number" id="id_cargo" placeholder="Ej: 1, 2, 3..." min="1">
+            <button onclick="consultarCargo()">Consultar</button>
+            
+            <div class="ejemplos">
+                📌 Ejemplos: 
+                <span class="ejemplo-link" onclick="cargarEjemplo(1)">ID 1</span> |
+                <span class="ejemplo-link" onclick="cargarEjemplo(2)">ID 2</span> |
+                <span class="ejemplo-link" onclick="cargarEjemplo(3)">ID 3</span> |
+                <span class="ejemplo-link" onclick="cargarEjemplo(4)">ID 4</span> |
+                <span class="ejemplo-link" onclick="cargarEjemplo(5)">ID 5</span> |
+                <span class="ejemplo-link" onclick="cargarEjemplo(6)">ID 6</span>
+            </div>
+        </div>
+        
+        <div id="resultado"></div>
+        
+        <div id="debug-info" style="margin-top: 20px; border-top: 1px solid #ddd; padding-top: 10px;">
+            <h3>🔧 Información de Depuración</h3>
+            <pre id="debug">Esperando consulta...</pre>
+        </div>
+    </div>
+
+    <script>
+        // Configuración base de la API
+        const API_BASE_URL = 'https://oracleapex.com/ords/abd2021/cargos/all/';
+        
+        // Función principal para consultar un cargo por ID
+        async function consultarCargo() {
+            const idInput = document.getElementById('id_cargo');
+            const id = idInput.value.trim();
+            
+            // Validar que se haya ingresado un ID
+            if (!id) {
+                mostrarError('Por favor, ingrese un ID de cargo');
+                return;
+            }
+            
+            // Validar que sea un número
+            if (isNaN(id) || id < 1) {
+                mostrarError('Por favor, ingrese un ID válido (número positivo)');
+                return;
+            }
+            
+            // Construir la URL con el ID
+            const url = `${API_BASE_URL}${id}`;
+            
+            const resultadoDiv = document.getElementById('resultado');
+            const debugDiv = document.getElementById('debug');
+            
+            // Mostrar loading
+            resultadoDiv.innerHTML = '<div class="loading">🔍 Consultando cargo...</div>';
+            debugDiv.innerHTML = 'Consultando...';
+            
+            try {
+                console.log('Consultando URL:', url);
+                
+                // Hacer la petición a la API
+                const response = await fetch(url);
+                
+                // Guardar información de depuración
+                let debugInfo = `URL: ${url}\n`;
+                debugInfo += `Status: ${response.status} ${response.statusText}\n`;
+                debugInfo += `Headers: ${JSON.stringify([...response.headers], null, 2)}\n\n`;
+                
+                if (response.status === 404) {
+                    resultadoDiv.innerHTML = `<div class="no-encontrado">❓ No se encontró ningún cargo con ID ${id}</div>`;
+                    debugInfo += `❌ Cargo con ID ${id} no encontrado (404)`;
+                    debugDiv.innerHTML = debugInfo;
+                    return;
+                }
+                
+                if (!response.ok) {
+                    throw new Error(`Error HTTP: ${response.status} ${response.statusText}`);
+                }
+                
+                // Obtener el JSON
+                const data = await response.json();
+                
+                // Mostrar datos completos en debug
+                debugInfo += `Datos recibidos:\n${JSON.stringify(data, null, 2)}`;
+                debugDiv.innerHTML = debugInfo;
+                
+                console.log('Datos del cargo:', data);
+                
+                // Verificar si los datos tienen la estructura esperada
+                if (!data || !data.id_cargo) {
+                    // Podría ser que la API devuelva el objeto directamente
+                    if (data.id_cargo) {
+                        mostrarCargo(data);
+                    } else {
+                        throw new Error('La respuesta no tiene la estructura esperada');
+                    }
+                } else {
+                    mostrarCargo(data);
+                }
+                
+            } catch (error) {
+                console.error('Error detallado:', error);
+                resultadoDiv.innerHTML = `<div class="error">❌ Error: ${error.message}</div>`;
+                debugDiv.innerHTML += `\n❌ Error: ${error.message}\n${error.stack}`;
+            }
+        }
+        
+        // Función para mostrar el cargo en la interfaz
+        function mostrarCargo(cargo) {
+            const resultadoDiv = document.getElementById('resultado');
+            
+            // Formatear fecha
+            let fechaFormateada = 'No disponible';
+            if (cargo.fecha) {
+                try {
+                    const fecha = new Date(cargo.fecha);
+                    fechaFormateada = fecha.toLocaleString('es-ES', {
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit'
+                    });
+                } catch(e) {
+                    fechaFormateada = cargo.fecha;
+                }
+            }
+            
+            const html = `
+                <div class="cargo-info">
+                    <h2 style="color: #2196F3; margin-top: 0;">📄 Detalle del Cargo</h2>
+                    
+                    <div class="campo">
+                        <span class="campo-label">🆔 ID:</span>
+                        <span class="campo-valor"><strong>${cargo.id_cargo}</strong></span>
+                    </div>
+                    
+                    <div class="campo">
+                        <span class="campo-label">📛 Nombre:</span>
+                        <span class="campo-valor">${cargo.nombre || 'Sin nombre'}</span>
+                    </div>
+                    
+                    <div class="campo">
+                        <span class="campo-label">📅 Fecha:</span>
+                        <span class="campo-valor">${fechaFormateada}</span>
+                    </div>
+                    
+                    <div class="campo">
+                        <span class="campo-label">🔗 URL:</span>
+                        <span class="campo-valor" style="font-size: 12px; word-break: break-all;">
+                            ${API_BASE_URL}${cargo.id_cargo}
+                        </span>
+                    </div>
+                </div>
+            `;
+            
+            resultadoDiv.innerHTML = html;
+        }
+        
+        // Función para mostrar errores
+        function mostrarError(mensaje) {
+            const resultadoDiv = document.getElementById('resultado');
+            resultadoDiv.innerHTML = `<div class="error">❌ ${mensaje}</div>`;
+            document.getElementById('debug').innerHTML = `Error: ${mensaje}`;
+        }
+        
+        // Función para cargar un ejemplo
+        function cargarEjemplo(id) {
+            document.getElementById('id_cargo').value = id;
+            consultarCargo();
+        }
+        
+        // Permitir consultar con Enter
+        document.getElementById('id_cargo').addEventListener('keypress', function(event) {
+            if (event.key === 'Enter') {
+                consultarCargo();
+            }
+        });
+        
+        // Mensaje inicial
+        console.log('Página lista para consultar cargos');
+    </script>
+</body>
+</html>

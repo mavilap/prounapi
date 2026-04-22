@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eliminar Cargo - DELETE</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 550px;
+            margin: 0 auto;
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #f44336;
+            padding-bottom: 10px;
+            margin-top: 0;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #555;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            font-size: 16px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #f44336;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #d32f2f;
+        }
+        button.consultar {
+            background-color: #2196F3;
+            margin-top: 10px;
+        }
+        button.consultar:hover {
+            background-color: #1976D2;
+        }
+        .mensaje {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 4px;
+            display: none;
+        }
+        .exito {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            display: block;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            display: block;
+        }
+        .info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+            display: block;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            margin-top: 15px;
+            color: #666;
+            font-weight: bold;
+        }
+        .loading.activo {
+            display: block;
+        }
+        .cargo-info {
+            background-color: #e3f2fd;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 20px 0;
+            border-left: 4px solid #2196F3;
+        }
+        .cargo-info h3 {
+            margin: 0 0 10px 0;
+            color: #1976D2;
+        }
+        .campo {
+            margin: 10px 0;
+            padding: 5px;
+        }
+        .campo-label {
+            font-weight: bold;
+            display: inline-block;
+            width: 80px;
+            color: #555;
+        }
+        .campo-valor {
+            color: #333;
+        }
+        .advertencia {
+            background-color: #fff3cd;
+            padding: 12px;
+            border-radius: 4px;
+            margin: 15px 0;
+            border-left: 4px solid #ffc107;
+            font-size: 14px;
+        }
+        pre {
+            background-color: #f4f4f4;
+            padding: 10px;
+            overflow-x: auto;
+            font-size: 11px;
+            border-radius: 4px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🗑️ Eliminar Cargo</h1>
+        
+        <div class="form-group">
+            <label for="id_cargo">ID del Cargo a eliminar:</label>
+            <input type="number" id="id_cargo" placeholder="Ejemplo: 1, 2, 3..." min="1">
+            <button class="consultar" onclick="consultarCargo()">🔍 Consultar Cargo</button>
+        </div>
+        
+        <div id="cargoInfo" style="display: none;">
+            <div class="cargo-info">
+                <h3>📄 Datos del Cargo</h3>
+                <div class="campo">
+                    <span class="campo-label">🆔 ID:</span>
+                    <span class="campo-valor" id="info_id"></span>
+                </div>
+                <div class="campo">
+                    <span class="campo-label">📛 Nombre:</span>
+                    <span class="campo-valor" id="info_nombre"></span>
+                </div>
+                <div class="campo">
+                    <span class="campo-label">📅 Fecha:</span>
+                    <span class="campo-valor" id="info_fecha"></span>
+                </div>
+            </div>
+            
+            <div class="advertencia">
+                ⚠️ <strong>¡ATENCIÓN!</strong> Esta acción ELIMINARÁ PERMANENTEMENTE el cargo de la base de datos. 
+                No se puede deshacer.
+            </div>
+            
+            <button onclick="eliminarCargo()">🗑️ Eliminar Permanentemente</button>
+        </div>
+        
+        <div id="resultado"></div>
+        <div id="loading" class="loading">⏳ Procesando solicitud...</div>
+        
+        <details>
+            <summary>🔧 Detalles técnicos</summary>
+            <pre id="debug">Esperando acción...</pre>
+        </details>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'https://oracleapex.com/ords/abd2021/cargos/all/';
+        let cargoActual = null;
+        
+        async function consultarCargo() {
+            const id = document.getElementById('id_cargo').value.trim();
+            const resultadoDiv = document.getElementById('resultado');
+            const debugDiv = document.getElementById('debug');
+            const loadingDiv = document.getElementById('loading');
+            
+            resultadoDiv.innerHTML = '';
+            document.getElementById('cargoInfo').style.display = 'none';
+            
+            if (!id || isNaN(id) || id < 1) {
+                mostrarMensaje('❌ Ingrese un ID válido', 'error', resultadoDiv);
+                return;
+            }
+            
+            const url = `${API_BASE_URL}${id}`;
+            loadingDiv.classList.add('activo');
+            debugDiv.innerHTML = `🔍 Consultando: ${url}\n`;
+            
+            try {
+                const response = await fetch(url);
+                debugDiv.innerHTML += `📡 Status: ${response.status}\n`;
+                
+                if (response.status === 404) {
+                    mostrarMensaje(`❌ No existe cargo con ID ${id}`, 'error', resultadoDiv);
+                    return;
+                }
+                
+                cargoActual = await response.json();
+                debugDiv.innerHTML += `✅ Datos: ${JSON.stringify(cargoActual, null, 2)}\n`;
+                
+                document.getElementById('info_id').textContent = cargoActual.id_cargo;
+                document.getElementById('info_nombre').textContent = cargoActual.nombre;
+                document.getElementById('info_fecha').textContent = cargoActual.fecha;
+                document.getElementById('cargoInfo').style.display = 'block';
+                
+                mostrarMensaje(`✅ Cargo ${id} encontrado`, 'info', resultadoDiv);
+                
+            } catch (error) {
+                debugDiv.innerHTML += `❌ Error: ${error.message}\n`;
+                mostrarMensaje(`Error: ${error.message}`, 'error', resultadoDiv);
+            } finally {
+                loadingDiv.classList.remove('activo');
+            }
+        }
+        
+        async function eliminarCargo() {
+            const id = document.getElementById('id_cargo').value.trim();
+            const resultadoDiv = document.getElementById('resultado');
+            const debugDiv = document.getElementById('debug');
+            const loadingDiv = document.getElementById('loading');
+            
+            if (!cargoActual) {
+                mostrarMensaje('Primero consulte un cargo', 'error', resultadoDiv);
+                return;
+            }
+            
+            const confirmar = confirm(
+                `⚠️ ¿ELIMINAR PERMANENTEMENTE?\n\n` +
+                `ID: ${cargoActual.id_cargo}\n` +
+                `Nombre: "${cargoActual.nombre}"\n` +
+                `Fecha: ${cargoActual.fecha}\n\n` +
+                `¡Esta acción NO se puede deshacer!`
+            );
+            
+            if (!confirmar) {
+                mostrarMensaje('Eliminación cancelada', 'info', resultadoDiv);
+                return;
+            }
+            
+            const url = `${API_BASE_URL}${id}`;
+            loadingDiv.classList.add('activo');
+            debugDiv.innerHTML += `\n🗑️ DELETE: ${url}\n`;
+            
+            try {
+                const response = await fetch(url, {
+                    method: 'DELETE'
+                });
+                
+                debugDiv.innerHTML += `📡 Status: ${response.status}\n`;
+                
+                let respuesta;
+                try {
+                    respuesta = await response.json();
+                } catch(e) {
+                    respuesta = await response.text();
+                }
+                debugDiv.innerHTML += `📦 Respuesta: ${JSON.stringify(respuesta, null, 2)}\n`;
+                
+                if (response.ok) {
+                    mostrarMensaje(`✅ ¡CARGO ELIMINADO! ID ${id} fue eliminado permanentemente.`, 'exito', resultadoDiv);
+                    document.getElementById('id_cargo').value = '';
+                    document.getElementById('cargoInfo').style.display = 'none';
+                    cargoActual = null;
+                } else {
+                    mostrarMensaje(`❌ Error: ${JSON.stringify(respuesta)}`, 'error', resultadoDiv);
+                }
+                
+            } catch (error) {
+                debugDiv.innerHTML += `❌ Error: ${error.message}\n`;
+                mostrarMensaje(`Error: ${error.message}`, 'error', resultadoDiv);
+            } finally {
+                loadingDiv.classList.remove('activo');
+            }
+        }
+        
+        function mostrarMensaje(texto, tipo, div) {
+            div.innerHTML = `<div class="mensaje ${tipo}">${texto}</div>`;
+            setTimeout(() => {
+                if (div.innerHTML === `<div class="mensaje ${tipo}">${texto}</div>`) {
+                    div.innerHTML = '';
+                }
+            }, 4000);
+        }
+        
+        document.getElementById('id_cargo').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') consultarCargo();
+        });
+    </script>
+</body>
+</html>

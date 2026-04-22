@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Probador Universal de APIs CRUD</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #f0f2f5;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            font-size: 24px;
+            margin-bottom: 10px;
+            color: #333;
+        }
+        .url-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .url-box input {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        button {
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover { background: #5a67d8; }
+        .test-section {
+            margin-top: 20px;
+        }
+        .step {
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 5px;
+        }
+        .step h3 {
+            font-size: 16px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .step pre {
+            background: #fff;
+            padding: 10px;
+            overflow-x: auto;
+            font-size: 12px;
+            margin-top: 10px;
+            border-radius: 4px;
+        }
+        .status {
+            font-weight: bold;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        .status.ok { background: #4CAF50; color: white; }
+        .status.error { background: #f44336; color: white; }
+        .status.warning { background: #ff9800; color: white; }
+        .fields-panel {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        .fields-panel label {
+            font-weight: bold;
+            display: block;
+            margin: 10px 0 5px;
+        }
+        .fields-panel input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        .badge {
+            background: #667eea;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 11px;
+        }
+        hr { margin: 15px 0; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card">
+        <h1>🧪 Probador Universal de APIs CRUD</h1>
+        <p>Ingrese la URL base de su API (debe soportar GET /, GET /{id}, POST /, PUT /{id}, DELETE /{id})</p>
+        <div class="url-box">
+            <input type="text" id="apiUrl" placeholder="https://oracleapex.com/ords/abd2021/cargos/all/" value="https://oracleapex.com/ords/abd2021/cargos/all/">
+            <button onclick="probarAPI()">▶️ Probar API</button>
+        </div>
+
+        <div id="fieldsConfig" class="fields-panel" style="display: none;">
+            <h3>🔧 Campos detectados (puede ajustar)</h3>
+            <div id="fieldsList"></div>
+            <button onclick="reprobarConCampos()">🔄 Reprobar con estos campos</button>
+        </div>
+
+        <div id="reporte" class="test-section"></div>
+    </div>
+</div>
+
+<script>
+    let detectedFields = [];
+    let originalUrl = '';
+
+    async function probarAPI() {
+        const urlBase = document.getElementById('apiUrl').value.trim();
+        if (!urlBase) {
+            alert('Ingrese una URL base');
+            return;
+        }
+        originalUrl = urlBase;
+        document.getElementById('reporte').innerHTML = '<div class="step">⏳ Detectando estructura de la API...</div>';
+        document.getElementById('fieldsConfig').style.display = 'none';
+
+        try {
+            // 1. Obtener lista para detectar campos
+            const response = await fetch(urlBase);
+            if (!response.ok) throw new Error(`HTTP ${response.status} - ${response.statusText}`);
+            const data = await response.json();
+            
+            // Determinar el array de items (soporta {items: [...]} o array directo)
+            let items = data.items || (Array.isArray(data) ? data : null);
+            if (!items || items.length === 0) {
+                mostrarReportePaso('Detectar estructura', 'error', 'No se encontraron items en la respuesta. La API debe devolver un array o un objeto con propiedad "items".');
+                return;
+            }
+            
+            const sample = items[0];
+            // Extraer campos (excluir links, rel, href, etc.)
+            const excludeKeys = ['links', 'rel', 'href', 'collection', 'describedby'];
+            const campos = Object.keys(sample).filter(k => !excludeKeys.includes(k) && typeof sample[k] !== 'object');
+            
+            // Identificar campo ID (el que contenga 'id' o 'ID')
+            let idField = campos.find(c => c.toLowerCase().includes('id'));
+            if (!idField && campos.length > 0) idField = campos[0]; // fallback
+            
+            const otrosCampos = campos.filter(c => c !== idField);
+            
+            detectedFields = { idField, otrosCampos, sample };
+            
+            // Mostrar configuración de campos
+            mostrarConfiguracionCampos();
+            
+            // Ejecutar pruebas completas
+            await ejecutarPruebasCompletas(urlBase, idField, otrosCampos, sample);
+            
+        } catch (error) {
+            mostrarReportePaso('Error de conexión', 'error', error.message);
+        }
+    }
+    
+    function mostrarConfiguracionCampos() {
+        const div = document.getElementById('fieldsList');
+        div.innerHTML = `
+            <label>Campo ID detectado: <span class="badge">${detectedFields.idField}</span></label>
+            <label>Campos de datos:</label>
+            ${detectedFields.otrosCampos.map(c => `<span class="badge">${c}</span> `).join('')}
+            <hr>
+            <label>Valor de ejemplo para pruebas:</label>
+            <pre style="background:#fff; padding:8px;">${JSON.stringify(detectedFields.sample, null, 2)}</pre>
+            <label>Si desea modificar algún campo, use los inputs (opcional):</label>
+            ${detectedFields.otrosCampos.map(c => `
+                <label>${c}:</label>
+                <input type="text" id="field_${c}" value="${detectedFields.sample[c] || 'prueba_' + c}">
+            `).join('')}
+        `;
+        document.getElementById('fieldsConfig').style.display = 'block';
+    }
+    
+    async function reprobarConCampos() {
+        // Recolectar valores personalizados
+        const nuevosValores = {};
+        for (let campo of detectedFields.otrosCampos) {
+            const input = document.getElementById(`field_${campo}`);
+            if (input) nuevosValores[campo] = input.value;
+        }
+        const sampleModificado = { ...detectedFields.sample, ...nuevosValores };
+        await ejecutarPruebasCompletas(originalUrl, detectedFields.idField, detectedFields.otrosCampos, sampleModificado);
+    }
+    
+    async function ejecutarPruebasCompletas(urlBase, idField, otrosCampos, sample) {
+        const reporteDiv = document.getElementById('reporte');
+        reporteDiv.innerHTML = '<div class="step">🧪 Iniciando pruebas CRUD...</div>';
+        
+        let resultados = [];
+        
+        // Helper para mostrar paso
+        function addStep(title, status, details, requestInfo = null) {
+            const stepDiv = document.createElement('div');
+            stepDiv.className = 'step';
+            let statusHtml = `<span class="status ${status === 'ok' ? 'ok' : 'error'}">${status === 'ok' ? '✅ ÉXITO' : '❌ FALLO'}</span>`;
+            stepDiv.innerHTML = `<h3>${title} ${statusHtml}</h3><div>${details}</div>`;
+            if (requestInfo) {
+                stepDiv.innerHTML += `<pre>${escapeHtml(JSON.stringify(requestInfo, null, 2))}</pre>`;
+            }
+            reporteDiv.appendChild(stepDiv);
+            resultados.push({ title, status, details });
+        }
+        
+        function escapeHtml(str) { return str.replace(/[&<>]/g, function(m){if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+        
+        try {
+            // 1. GET lista
+            const getListRes = await fetch(urlBase);
+            if (!getListRes.ok) throw new Error(`GET lista falló: ${getListRes.status}`);
+            const listData = await getListRes.json();
+            addStep('1. GET (lista de recursos)', 'ok', `Status ${getListRes.status}. Items encontrados: ${(listData.items || listData).length}`, { url: urlBase, method: 'GET' });
+            
+            // 2. GET por ID (tomar el primer ID de la lista)
+            let items = listData.items || listData;
+            if (!items.length) throw new Error('No hay items para probar GET por ID');
+            const firstId = items[0][idField];
+            const getOneUrl = `${urlBase}${firstId}`;
+            const getOneRes = await fetch(getOneUrl);
+            if (!getOneRes.ok) throw new Error(`GET por ID falló: ${getOneRes.status}`);
+            const oneData = await getOneRes.json();
+            addStep('2. GET por ID', 'ok', `Status ${getOneRes.status}. Recurso encontrado: ${oneData[idField]}`, { url: getOneUrl, method: 'GET' });
+            
+            // 3. POST (crear nuevo registro)
+            const nuevoId = Math.floor(Math.random() * 9000) + 1000; // ID temporal único
+            const nuevoRegistro = { [idField]: nuevoId };
+            for (let campo of otrosCampos) {
+                let valor = sample[campo];
+                if (typeof valor === 'string' && campo.toLowerCase().includes('fecha')) {
+                    // Formatear fecha a ISO con hora si es necesario
+                    valor = new Date().toISOString();
+                } else if (typeof valor === 'string') {
+                    valor = valor + '_test';
+                } else if (typeof valor === 'number') {
+                    valor = valor + 1;
+                }
+                nuevoRegistro[campo] = valor;
+            }
+            const postRes = await fetch(urlBase, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(nuevoRegistro)
+            });
+            let postOk = postRes.status === 201 || postRes.status === 200;
+            if (!postOk) {
+                const errorText = await postRes.text();
+                addStep('3. POST (crear)', 'error', `Status ${postRes.status}. Error: ${errorText.substring(0, 200)}`, { url: urlBase, method: 'POST', body: nuevoRegistro });
+            } else {
+                addStep('3. POST (crear)', 'ok', `Status ${postRes.status}. Recurso creado con ID ${nuevoId}`, { url: urlBase, method: 'POST', body: nuevoRegistro });
+            }
+            
+            // 4. PUT (actualizar)
+            const putId = nuevoId;
+            const registroActualizado = { ...nuevoRegistro };
+            // Modificar algún campo para la prueba
+            if (otrosCampos.length > 0) {
+                const campoMod = otrosCampos[0];
+                if (typeof registroActualizado[campoMod] === 'string') registroActualizado[campoMod] = registroActualizado[campoMod] + '_updated';
+                else if (typeof registroActualizado[campoMod] === 'number') registroActualizado[campoMod] = registroActualizado[campoMod] + 1;
+            }
+            const putUrl = `${urlBase}${putId}`;
+            const putRes = await fetch(putUrl, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(registroActualizado)
+            });
+            if (!putRes.ok) {
+                const errorText = await putRes.text();
+                addStep('4. PUT (actualizar)', 'error', `Status ${putRes.status}. Error: ${errorText.substring(0, 200)}`, { url: putUrl, method: 'PUT', body: registroActualizado });
+            } else {
+                addStep('4. PUT (actualizar)', 'ok', `Status ${putRes.status}. Recurso actualizado`, { url: putUrl, method: 'PUT', body: registroActualizado });
+            }
+            
+            // 5. DELETE (eliminar el recurso creado)
+            const delUrl = `${urlBase}${putId}`;
+            const delRes = await fetch(delUrl, { method: 'DELETE' });
+            if (delRes.ok) {
+                addStep('5. DELETE (eliminar)', 'ok', `Status ${delRes.status}. Recurso eliminado correctamente`, { url: delUrl, method: 'DELETE' });
+            } else {
+                const errorText = await delRes.text();
+                addStep('5. DELETE (eliminar)', 'error', `Status ${delRes.status}. Error: ${errorText.substring(0, 200)}`, { url: delUrl, method: 'DELETE' });
+            }
+            
+            // Resumen final
+            const total = resultados.length;
+            const okCount = resultados.filter(r => r.status === 'ok').length;
+            addStep('📊 RESUMEN FINAL', okCount === total ? 'ok' : 'warning', `Pruebas superadas: ${okCount}/${total}`, null);
+            
+        } catch (error) {
+            addStep('Error en pruebas', 'error', error.message);
+        }
+    }
+    
+    function mostrarReportePaso(titulo, estado, detalle) {
+        const reporteDiv = document.getElementById('reporte');
+        reporteDiv.innerHTML = `<div class="step"><h3>${titulo} <span class="status ${estado === 'ok' ? 'ok' : 'error'}">${estado}</span></h3><div>${detalle}</div></div>`;
+    }
+</script>
+</body>
+</html>

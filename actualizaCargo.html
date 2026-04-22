@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modificar Nombre del Cargo</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            border-bottom: 2px solid #ff9800;
+            padding-bottom: 10px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #555;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            font-size: 16px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #ff9800;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+        }
+        button:hover {
+            background-color: #f57c00;
+        }
+        button.consultar {
+            background-color: #2196F3;
+            margin-bottom: 10px;
+        }
+        button.consultar:hover {
+            background-color: #1976D2;
+        }
+        .mensaje {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 4px;
+            display: none;
+        }
+        .exito {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            display: block;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            display: block;
+        }
+        .info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+            display: block;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            margin-top: 10px;
+            color: #666;
+        }
+        .loading.activo {
+            display: block;
+        }
+        .cargo-actual {
+            background-color: #e3f2fd;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 15px 0;
+            border-left: 4px solid #2196F3;
+        }
+        .campo {
+            margin: 10px 0;
+        }
+        .campo-label {
+            font-weight: bold;
+            display: inline-block;
+            width: 80px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>✏️ Modificar Nombre del Cargo</h1>
+        
+        <div class="form-group">
+            <label for="id_cargo">ID del Cargo:</label>
+            <input type="number" id="id_cargo" placeholder="Ejemplo: 1, 2, 3..." min="1">
+            <button class="consultar" onclick="consultarCargo()">🔍 Consultar</button>
+        </div>
+        
+        <div id="cargoActual" style="display: none;">
+            <div class="cargo-actual">
+                <h3>Datos actuales:</h3>
+                <div class="campo"><span class="campo-label">ID:</span> <span id="actual_id"></span></div>
+                <div class="campo"><span class="campo-label">Nombre:</span> <span id="actual_nombre"></span></div>
+                <div class="campo"><span class="campo-label">Fecha:</span> <span id="actual_fecha"></span></div>
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label for="nombre">Nuevo nombre:</label>
+            <input type="text" id="nombre" placeholder="Ingrese el nuevo nombre">
+        </div>
+        
+        <button onclick="actualizarSoloNombre()">💾 Actualizar Solo Nombre</button>
+        
+        <div id="resultado"></div>
+        <div id="loading" class="loading">⏳ Procesando...</div>
+        
+        <div id="debug" style="margin-top: 20px; font-size: 12px; background: #f4f4f4; padding: 10px; border-radius: 4px;">
+            Esperando acción...
+        </div>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'https://oracleapex.com/ords/abd2021/cargos/all/';
+        let cargoActual = null;
+        
+        // Consultar cargo actual
+        async function consultarCargo() {
+            const id = document.getElementById('id_cargo').value.trim();
+            const resultadoDiv = document.getElementById('resultado');
+            const debugDiv = document.getElementById('debug');
+            const loadingDiv = document.getElementById('loading');
+            
+            resultadoDiv.innerHTML = '';
+            
+            if (!id || isNaN(id) || id < 1) {
+                mostrarMensaje('Ingrese un ID válido', 'error', resultadoDiv);
+                return;
+            }
+            
+            const url = `${API_BASE_URL}${id}`;
+            loadingDiv.classList.add('activo');
+            debugDiv.innerHTML = `Consultando ${url}...\n`;
+            
+            try {
+                const response = await fetch(url);
+                debugDiv.innerHTML += `Status: ${response.status} ${response.statusText}\n`;
+                
+                if (response.status === 404) {
+                    mostrarMensaje(`❌ No existe cargo con ID ${id}`, 'error', resultadoDiv);
+                    document.getElementById('cargoActual').style.display = 'none';
+                    return;
+                }
+                
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                
+                cargoActual = await response.json();
+                debugDiv.innerHTML += `Datos recibidos:\n${JSON.stringify(cargoActual, null, 2)}\n`;
+                
+                // Mostrar datos actuales
+                document.getElementById('actual_id').textContent = cargoActual.id_cargo;
+                document.getElementById('actual_nombre').textContent = cargoActual.nombre;
+                document.getElementById('actual_fecha').textContent = cargoActual.fecha;
+                document.getElementById('cargoActual').style.display = 'block';
+                
+                // Prellenar campo con nombre actual
+                document.getElementById('nombre').value = cargoActual.nombre;
+                
+                mostrarMensaje(`✅ Cargo ${id} encontrado. Puede modificar el nombre`, 'exito', resultadoDiv);
+                
+            } catch (error) {
+                debugDiv.innerHTML += `❌ Error: ${error.message}\n`;
+                mostrarMensaje(`❌ Error: ${error.message}`, 'error', resultadoDiv);
+            } finally {
+                loadingDiv.classList.remove('activo');
+            }
+        }
+        
+        // Actualizar SOLO el nombre (mantiene la fecha actual)
+        async function actualizarSoloNombre() {
+            const id = document.getElementById('id_cargo').value.trim();
+            const nuevoNombre = document.getElementById('nombre').value.trim();
+            const resultadoDiv = document.getElementById('resultado');
+            const debugDiv = document.getElementById('debug');
+            const loadingDiv = document.getElementById('loading');
+            
+            resultadoDiv.innerHTML = '';
+            
+            if (!id || !cargoActual) {
+                mostrarMensaje('Primero consulte un cargo', 'error', resultadoDiv);
+                return;
+            }
+            
+            if (!nuevoNombre) {
+                mostrarMensaje('Ingrese el nuevo nombre', 'error', resultadoDiv);
+                return;
+            }
+            
+            // Mantener la fecha ACTUAL sin cambios
+            const cargoActualizado = {
+                id_cargo: parseInt(id),
+                nombre: nuevoNombre,
+                fecha: cargoActual.fecha  // ← USA LA FECHA EXISTENTE
+            };
+            
+            const url = `${API_BASE_URL}${id}`;
+            loadingDiv.classList.add('activo');
+            debugDiv.innerHTML += `\nActualizando SOLO el nombre...\n`;
+            debugDiv.innerHTML += `Datos a enviar:\n${JSON.stringify(cargoActualizado, null, 2)}\n`;
+            
+            try {
+                const response = await fetch(url, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(cargoActualizado)
+                });
+                
+                debugDiv.innerHTML += `Status: ${response.status} ${response.statusText}\n`;
+                
+                if (!response.ok) {
+                    let errorText = '';
+                    try {
+                        const errorData = await response.json();
+                        errorText = JSON.stringify(errorData, null, 2);
+                    } catch(e) {
+                        errorText = await response.text();
+                    }
+                    debugDiv.innerHTML += `Error response:\n${errorText}\n`;
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                const resultado = await response.json();
+                debugDiv.innerHTML += `✅ Respuesta exitosa:\n${JSON.stringify(resultado, null, 2)}\n`;
+                
+                mostrarMensaje(`✅ Nombre actualizado: "${cargoActual.nombre}" → "${nuevoNombre}"`, 'exito', resultadoDiv);
+                
+                // Recargar datos actualizados
+                setTimeout(() => consultarCargo(), 1000);
+                
+            } catch (error) {
+                debugDiv.innerHTML += `❌ Error: ${error.message}\n`;
+                mostrarMensaje(`❌ Error al actualizar: ${error.message}`, 'error', resultadoDiv);
+            } finally {
+                loadingDiv.classList.remove('activo');
+            }
+        }
+        
+        function mostrarMensaje(texto, tipo, div) {
+            div.innerHTML = `<div class="mensaje ${tipo}">${texto}</div>`;
+        }
+        
+        // Permitir Enter en el campo ID
+        document.getElementById('id_cargo').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') consultarCargo();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lista de Cargos</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            border-bottom: 2px solid #4CAF50;
+            padding-bottom: 10px;
+        }
+        .cargo {
+            border: 1px solid #ddd;
+            margin: 10px 0;
+            padding: 15px;
+            border-radius: 4px;
+            background-color: #f9f9f9;
+        }
+        .cargo:hover {
+            background-color: #f0f0f0;
+        }
+        .cargo-id {
+            font-weight: bold;
+            color: #4CAF50;
+            font-size: 18px;
+        }
+        .cargo-nombre {
+            font-size: 16px;
+            margin: 5px 0;
+        }
+        .cargo-fecha {
+            font-size: 12px;
+            color: #666;
+        }
+        .error {
+            color: red;
+            padding: 10px;
+            background-color: #ffeeee;
+            border: 1px solid red;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+        pre {
+            background-color: #f4f4f4;
+            padding: 10px;
+            overflow-x: auto;
+            font-size: 12px;
+            border-radius: 4px;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 10px 0;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📋 Lista de Cargos</h1>
+        
+        <div id="mensaje"></div>
+        
+        <button onclick="cargarCargos()">🔄 Actualizar Lista</button>
+        
+        <div id="lista-cargos">
+            <div class="loading">Cargando cargos...</div>
+        </div>
+        
+        <div id="debug-info" style="margin-top: 20px; border-top: 1px solid #ddd; padding-top: 10px;">
+            <h3>🔧 Información de Depuración</h3>
+            <pre id="debug">Esperando datos...</pre>
+        </div>
+    </div>
+
+    <script>
+        // Configuración de la API
+        const API_URL = 'https://oracleapex.com/ords/abd2021/cargos/all/';
+        
+        // Función principal para cargar los cargos
+        async function cargarCargos() {
+            const listaDiv = document.getElementById('lista-cargos');
+            const debugDiv = document.getElementById('debug');
+            const mensajeDiv = document.getElementById('mensaje');
+            
+            // Mostrar loading
+            listaDiv.innerHTML = '<div class="loading">🔄 Cargando cargos...</div>';
+            mensajeDiv.innerHTML = '';
+            
+            try {
+                console.log('Intentando conectar a:', API_URL);
+                
+                // Hacer la petición a la API
+                const response = await fetch(API_URL);
+                
+                // Mostrar información del response
+                debugDiv.innerHTML = `Status: ${response.status} ${response.statusText}\n`;
+                debugDiv.innerHTML += `Headers: ${JSON.stringify([...response.headers], null, 2)}\n\n`;
+                
+                if (!response.ok) {
+                    throw new Error(`Error HTTP: ${response.status} ${response.statusText}`);
+                }
+                
+                // Obtener el JSON
+                const data = await response.json();
+                
+                // Mostrar datos completos en debug
+                debugDiv.innerHTML += `Datos completos recibidos:\n${JSON.stringify(data, null, 2)}`;
+                
+                console.log('Datos recibidos:', data);
+                
+                // Verificar si tiene la estructura esperada
+                if (!data.items) {
+                    throw new Error('La respuesta no contiene "items"');
+                }
+                
+                // Mostrar los cargos
+                mostrarCargos(data);
+                
+                mensajeDiv.innerHTML = `<div style="color: green;">✅ Se encontraron ${data.count} cargos</div>`;
+                
+            } catch (error) {
+                console.error('Error detallado:', error);
+                listaDiv.innerHTML = `<div class="error">❌ Error: ${error.message}</div>`;
+                debugDiv.innerHTML += `\n❌ Error: ${error.message}\n${error.stack}`;
+                mensajeDiv.innerHTML = `<div class="error">❌ Falló la carga: ${error.message}</div>`;
+            }
+        }
+        
+        // Función para mostrar los cargos en la interfaz
+        function mostrarCargos(data) {
+            const listaDiv = document.getElementById('lista-cargos');
+            
+            if (!data.items || data.items.length === 0) {
+                listaDiv.innerHTML = '<div class="error">No se encontraron cargos</div>';
+                return;
+            }
+            
+            let html = '';
+            
+            // Recorrer cada cargo
+            data.items.forEach(cargo => {
+                // Formatear fecha
+                let fechaFormateada = 'Sin fecha';
+                if (cargo.fecha) {
+                    try {
+                        const fecha = new Date(cargo.fecha);
+                        fechaFormateada = fecha.toLocaleString('es-ES');
+                    } catch(e) {
+                        fechaFormateada = cargo.fecha;
+                    }
+                }
+                
+                html += `
+                    <div class="cargo">
+                        <div class="cargo-id">ID: ${cargo.id_cargo}</div>
+                        <div class="cargo-nombre"><strong>Nombre:</strong> ${cargo.nombre || 'Sin nombre'}</div>
+                        <div class="cargo-fecha"><strong>Fecha:</strong> ${fechaFormateada}</div>
+                    </div>
+                `;
+            });
+            
+            // Agregar información de paginación
+            html += `
+                <div style="margin-top: 15px; padding: 10px; background-color: #e0e0e0; border-radius: 4px;">
+                    <strong>📊 Información:</strong><br>
+                    Total: ${data.count} cargos<br>
+                    Mostrando: ${data.items.length} cargos<br>
+                    Limit: ${data.limit}<br>
+                    Offset: ${data.offset}<br>
+                    Has more: ${data.hasMore ? 'Sí' : 'No'}
+                </div>
+            `;
+            
+            listaDiv.innerHTML = html;
+        }
+        
+        // Cargar cargos automáticamente al abrir la página
+        window.addEventListener('load', () => {
+            console.log('Página cargada, iniciando carga de cargos...');
+            cargarCargos();
+        });
+    </script>
+</body>
+</html>
